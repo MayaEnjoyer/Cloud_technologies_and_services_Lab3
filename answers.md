@@ -22,6 +22,8 @@ Topic: Registration and introduction to the AWS cloud environment
 
 </h1>
 
+>Performed by Mykhalyov Vladislav:
+
 ### 1) The main concepts and terms that were discussed in the first video:
 
 #### Global Infrastructure: 
@@ -243,6 +245,8 @@ We can also verify the quality of the settings using CloudTrail, IAM Access Anal
 | **Set permissions boundary**            | Defines a “ceiling” of permissions: above which the user will not be able to rise, even if they are given broader policies. | Delegation with control (dev self-service, restrictions by tags/actions).                    | Prevents escalation of permissions, provides safe delegation.         | Does not grant permissions by itself; requires a thoughtful model of conditions/tags. |
 | **Create user without permissions**     | Creates a user without policies; permissions are assigned later (via groups/roles/IaC processes).                           | Controlled onboarding when access is determined by other processes.                          | Minimizes initial risks, forces permission to be granted consciously. | Clear follow-up steps with access assignment are required.                            |
 
+>Performed by Slyusarchuk Anton:
+
 ### 6) Description of how you can write and set policies for access control through IAM Policies:
 
 An IAM policy is a formal description of permissions: who can perform which actions on which resources and under what conditions. By default, everything is denied (implicit deny), an explicit deny takes precedence over permission. Policies can be identity-based (attached to users/groups/roles) and resource-based (stored on a resource — S3, KMS, SQS, SNS, API Gateway), and there are also permissions boundaries, session policies, and organizational SCPs. When writing policies, follow the principle of least privilege: define personas (Developer/Operator/ReadOnly), environments (Dev/Stage/Prod), precise actions and resources, and set fine-grained restrictions through conditions (MFA, allowed regions, access source — IP/VPC endpoint, TLS, tag matching). To scale the model, use ABAC: consistently tag resources (`Project`, `Env`, `Owner`) and bind access to these attributes — new resources will automatically fall into the correct scope.
@@ -331,6 +335,8 @@ We choose a principal (user/role), specify the service and actions, set the Reso
 
 </h1>
 
+>Performed by Hubar Maksym:
+
 ### 1) Register an AWS Free Tier account:
 
 #### To do this, we need to go to the AWS home page: `aws.amazon.com`. Then in the upper right corner, click Create an AWS Account.
@@ -357,50 +363,336 @@ We choose a principal (user/role), specify the service and actions, set the Reso
 
 #### After we have verified the phone number, all we have to do is click Go to the AWS Management Console and log in as the Root user.
 
-### 2)
+### 2) To set up MFA for an account:
 
+#### In order to enable MFA for the root account, we need to log in as root, for this we can go to the site: `https://aws.amazon.com/console/` then click Sign in → Root user → Email → Password. After logging in, we need to go to the security page, to do this we need to click on the account name in the upper right corner and then My Security Credentials. Next, we need to add an MFA device in the Multi-factor authentication (MFA) section in Assign MFA device.
 
+After that, we can select the type:
 
+- Authenticator app (Virtual MFA device)
 
+- Security key (FIDO2/U2F, Passkey)
 
+- Hardware TOTP token
 
+🟣 If we choose Authenticator app (TOTP), then a QR code will be generated, for which we need to open an application, such as: Google/Authy/1Password and click “Add account / Scan QR”. After that, it remains to enter two codes (6-digit), which will change every 30 seconds, after which we need to click Add MFA.
 
+🟣 If we choose Security key (FIDO2/Passkey), then for this we need to click Register security key, then insert the key or select the built-in Passkey, then set the PIN, after which we need to touch the sensor and click Finish.
 
+In order to check the MFA status, we will look at the status, which should change to Assigned.
 
+#### And in order to enable MFA for an IAM user, we need to log in to the account as an IAM user. Then click IAM Console → Users → and our user, then we open the Security credentials tab, go to the Assigned MFA device and Manage sections. After that, we just need to repeat the steps for binding MFA (Authenticator app or Security key) as we described above.
 
+### 3) Creating your first “Zero Spend Budget”: 
 
+#### In order to create our first budget, we need to open Budgets, to do this we need to log in to the AWS Management Console under our user, and in the menu at the top find Billing and Cost Management and go to Budgets. Next we create a Cost budget, to do this we need to click Create budget, and select Cost budget and click Next.
 
+#### Next, we need to configure the general budget parameters, such as:
+
+- Name: ZeroSpend-Monthly-All (or another option).
+
+- Period: Monthly.
+
+- Budget renewal type: Recurring.
+
+- Budgeting method: Fixed and Amount = 0 (allowed).
+
+- If the interface does not accept 0 in the account, then you can set 0.01 and in alerts also 0.01.
+
+- Time unit / Start month — by default.
+
+#### Next, we have Scope and filter settings, so for the training "siren" it is most convenient to track the entire account, so we leave All services, All regions, All usage types everywhere. But if the project is with tags, then you need to add the filter Tag → Project = AIMeetMate (then the budget reacts only to this project).
+
+####  Next we need to configure Cost types, that is, what exactly we consider as expenses. To do this, we need to enable the following options in Include: Taxes, Subscriptions, Support. Then in Exclude we need to disable Credits, Refunds, so as not to “mask” real charges. And in Calculation we need to use the standard Unblended cost (by default).
+
+All this is necessary so that if there are credits/discounts on the account, they can reduce the visible costs to zero, and we need to catch any “raw” charges.
+
+#### After that, we only need to add two notifications:
+
+Alert #1 — Actual
+
+- Alert when: Actual >= 0.01 USD.
+
+- Recipients: email (multiple addresses are possible).
+
+- (Optional) SNS topic → useful for Slack/Teams via AWS Chatbot.
+
+Alert #2 — Forecasted
+
+- Alert when: Forecasted >= 0.01 USD.
+
+- And the same recipients.
+
+#### After creation, we need to confirm the “AWS Notification – Subscription Confirmation” email, if we added SNS/Chatbot.
+
+#### Also, optionally, at the Alerts stage, we can add an Action: if Actual ≥ 0.01, temporarily attach a restrictive IAM-Policy (for example, blocking the creation of new EC2 instances).
+
+#### But in the end, all we have to do is check the result via Create budget. To do this, we need to return to the list of budgets and make sure that ZeroSpend-Monthly-All is in the Active status.
+
+### 4) Creating an IAM policy and a new user group:
+
+#### In order to give the team ReadOnly option across the entire account + full rights only to the project's S3 artifacts, which applies to the infrastructure (via AWS managed ReadOnlyAccess) — where we will add team members to the group.
+Therefore, for this we can use the following example policy that opens full access to S3 only for our project buckets (prefix aimmeetmate-), and the base s3:ListAllMyBuckets.
+
+```
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListBuckets",
+      "Effect": "Allow",
+      "Action": ["s3:ListAllMyBuckets"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ProjectS3FullAccess",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::aimmeetmate-*"]
+    },
+    {
+      "Sid": "ProjectS3ObjectsFullAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject","s3:PutObject","s3:DeleteObject",
+        "s3:AbortMultipartUpload","s3:ListBucketMultipartUploads",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": ["arn:aws:s3:::aimmeetmate-*/*"]
+    }
+  ]
+}
+
+```
+
+#### Next, we create a developers group, for this we need to go to IAM → User groups → Create group. Then fill in the following data:
+
+- Group name: developers.
+
+- Attach policies: here you need to find and uncheck ReadOnlyAccess (AWS Managed), 1 find and uncheck our AIMeetMate-ProjectS3RW-PlusView (custom).
+
+- And click - Create group.
+
+#### After that, we need to create users, to do this, we need to go to IAM → Users → Add users, and add 4 logins:
+```
+Hubar_Maksym
+
+Bilous_Maya
+
+Slyusarchuk_Anton
+
+Mykhalyov_Vladislav
+```
+
+After that, in Select AWS credential type, we need to check Provide user access to the AWS Management Console. Next, we need to set our Console password: Autogenerated and Require password reset. After that, in Permissions, we need to select Add user to group and check the box for developers. And at the end, all we have to do is click Create users and save the Sign-in URL (account alias) and temporary passwords.
+
+#### After adding new users, we need to enable MFA for each user, to do this we need to go to IAM → Users → <user> → Security credentials → Assigned MFA device → Manage, and select Authenticator app (TOTP) and scan the QR in Google/Authy/1Password and enter 2 codes and click Assign (and we do this for all 4 users).
+
+#### And in order to check access, we can log in as one of the new users, and after changing the password, check that he can see the resources (ReadOnly), but can only write/delete in the S3 buckets aimmeetmate-*.
+
+### 5) Creation via AWS IAM Identity Center:
+
+#### The first thing we do is create groups (developers, readonly), for this we go to IAM Identity Center → Groups → Create group, and select:
+
+- Group name: developers → Create.
+
+- And repeat for the second Group name: readonly → Create.
+
+#### After that we create users. For this we need to go to People → Users → Add user (four times or Add users in batch). Next, for each user we need to specify the following settings:
+
+- Username: without spaces.
+
+- Email address: working (for invitation).
+
+- First name / Last name: with spaces, like in a passport.
+
+- Password options: Send an email to the user with password setup link or Set a one-time password (if mail does not work).
+
+#### Next, we create an account for:
+```
+Hubar Maksym → hubar.maksym
+Bilous Maya → bilous.maya
+Slyusarchuk Anton → slyusarchuk.anton
+Mykhalyov Vladislav → mykhalyov.vladyslav
+```
+#### Next we need to add users to the developers group. To do this we need to go to Groups → developers → Assigned users → Assign users, and check all 4 users and then click Assign.
+
+#### After that, we create a readonly group and add one of the “developers”. To do this, we need to go to Groups → Create group → readonly. Then in Groups, go to readonly, then to Assigned users and Assign users, and select one of the four users (for example, Bilous Maya) and click Assign.
+
+#### And then we just have to see which groups the selected user is in, to do this, we can go to People → Users → and click on Bilous Maya (bilous.maya), for example. After that, the Groups tab should open — where we will see a list of groups that this user is a member of, namely:
+
+- developers
+- readonly
+
+### 6) Installing AWS CLI on a PC:
+
+#### To install on Windows 10/1, we can simply use PowerShell on our behalf and run the following commands:
+```
+winget install --id Amazon.AWSCLI -e
+# Check version:
+aws --version
+```
 
 ![Cloud Computing](images/Cloud_Computing7.png)
+
 ![Cloud Computing](images/Cloud_Computing8.png)
+
+#### We can also use the official MSI installer, for this we can download AWSCLIV2.msi (Windows x86_64), and run the installer → Next → Accept → Install.
+
+#### To install on macOS via Homebrew, we can use the following commands:
+
+```
+brew update
+brew install awscli
+aws --version
+```
+
+#### But we can also do it via the official .pkg installer, for this we need to download AWSCLIV2.pkg (universal or arm64/x86_64 for the desired chip), and install via the installer.
+
+#### But to install on Linux via the official installer (v2), we can use the following commands:
+
+```
+# dependencies:
+sudo apt-get update && sudo apt-get install -y unzip curl
+# download and installation (x86_64):
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+unzip awscliv2.zip
+sudo ./aws/install
+aws --version
+```
+
+#### But we can also do it via the package manager, for this we need to use the following commands:
+
+```
+sudo apt-get install -y awscli
+aws --version
+```
+#### Next, we have the initial setup via SSO (IAM Identity Center), for which we need to use the following commands:
+
+```
+aws configure sso
+aws sso login --profile sso-dev
+aws sts get-caller-identity --profile sso-dev
+```
+
 ![Cloud Computing](images/Cloud_Computing9.png)
-![Cloud Computing](images/Cloud_Computing10.png)
-![Cloud Computing](images/Cloud_Computing11.png)
-![Cloud Computing](images/Cloud_Computing12.png)
-![Cloud Computing](images/Cloud_Computing13.png)
-![Cloud Computing](images/Cloud_Computing14.png)
-![Cloud Computing](images/Cloud_Computing15.png)
-![Cloud Computing](images/Cloud_Computing16.png)
-![Cloud Computing](images/Cloud_Computing17.png)
-![Cloud Computing](images/Cloud_Computing18.png)
-![Cloud Computing](images/Cloud_Computing19.png)
-![Cloud Computing](images/Cloud_Computing20.png)
+
+#### For a minimal check of the operation, we can use the following commands:
+```
+aws --version
+aws s3 ls
+aws sts get-caller-identity
+```
+
+### 7) AWS CLI configuration with access via your Access Key ID and Secret Access Key:
+
+The easiest way to do this is to use the following command interactively:
+```
+aws configure
+```
+Or for a named profile:
+```
+aws configure --profile <profile-name>
+```
+
+The CLI will then ask you to enter:
+
+- AWS Access Key ID
+
+- AWS Secret Access Key
+
+- Default region name (e.g. us-east-1)
+
+- Default output format (json/table/text)
+
+### 8) Viewing the running virtual machines:
+
+#### To check if we have any EC2 instances (virtual machines) running, we can use the AWS CLI, for example, using the following command at a minimum:
+```
+aws ec2 describe-instances \
+--filters Name=instance-state-name,Values=running
+```
+And for a more convenient output, we can use the following command:
+```
+aws ec2 describe-instances \
+--filters Name=instance-state-name,Values=running \
+--query 'Reservations[].Instances[].{ID:InstanceId,Name:Tags[?Key==`Name`]|[0].Value,State:State.Name,Type:InstanceType,AZ:Placement.AvailabilityZone,PublicIP:PublicIpAddress}' \
+--output table
+```
+#### And if we see an empty result, it means that there are no running instances.
+
+### 9) Exploring the AWS CLI Help Center:
+
+#### 1) Access to help and resources:
+
+| What it looks for             | Command                           | Explanation                                                   |
+|-------------------------------|-----------------------------------|---------------------------------------------------------------|
+| General CLI Help              | `aws help`                        | Structure description, global options, examples.              |
+| Service Help                  | `aws ec2 help`                    | List of service subcommands (operations).                     |
+| Operation-specific Help       | `aws ec2 describe-instances help` | All parameters (required/optional), examples.                 |
+| JSON Input Structure Examples | `--generate-cli-skeleton`         | Generates a JSON “skeleton” for complex parameters.           |
+| Online Documentation          | AWS CLI Command Reference         | Full Description: *docs.aws.amazon.com/cli/latest/reference/* |
+| View Active Configuration     | `aws configure list`              | Shows keys from which sources (env/files).                    |
+| Profile List                  | `aws configure list-profiles`     | What profiles are configured in `~/.aws/*`.                   |
+
+#### 2) Command structure in the AWS CLI:
+
+| Element       | Example                                  | Explanation                                           |
+|---------------|------------------------------------------|-------------------------------------------------------|
+| Basic form    | `aws <service> <operation> [parameters]` | Service (ec2, s3, iam…), operation (describe, list…). |
+| Region        | `--region us-east-1`                     | Overrides profile region.                             |
+| Profile       | `--profile dev`                          | Select credentials/settings.                          |
+| Output format | `--output json                           | table                                                 |
+| Filtering     | `--query '<JMESPath>'`                   | Response projection/filter (JMESPath).                |
+| JSON input    | `--cli-input-json file://payload.json`   | Pass complex parameters in a file.                    |
+| No pager      | `AWS_PAGER=""`                           | To prevent output from opening in less/more.          |                                            
+
+#### 3) Basic settings and profiles:
+
+| Task                     | Command                           | Note                                                |
+|--------------------------|-----------------------------------|-----------------------------------------------------|
+| Initial configuration    | `aws configure`                   | Enters Access Key, Secret Key, Region, Output.      |
+| Profile config           | `aws configure --profile dev`     | Writes to `~/.aws/config` and `~/.aws/credentials`. |
+| Who am I? (account/role) | `aws sts get-caller-identity`     | To verify rights/profile.                           |
+| Enable SSO               | `aws configure sso`               | IAM Identity Center Connection Wizard.              |
+| SSO Login                | `aws sso login --profile sso-dev` | Refreshes temporary tokens.                         |
+
+#### 4) JMESPath — useful `--query` examples:
+
+| Task                 | Query Example                                                                            |
+|----------------------|------------------------------------------------------------------------------------------|
+| Names of all buckets | `Buckets[].Name` (call: `aws s3api list-buckets --query 'Buckets[].Name' --output text`) |
+| IDs of running EC2s  | `Reservations[].Instances[?State.Name=='running'].InstanceId`                            |            
+
+#### 5) Typical problems and diagnostics:
+
+| Symptom                                 | Cause            | What to do                          |
+|-----------------------------------------|------------------|-------------------------------------|
+| `AccessDenied`, `UnauthorizedOperation` | No rights        | Check IAM role/policy, profile.     |
+| `ExpiredToken`                          | Token expired    | `aws sso login` or update STS/keys. |
+| “Nothing found”                         | Different region | Add `--region` or set in profile.   |
+| `InvalidClientTokenId`                  | Invalid keys     | `aws configure list`, replace keys. |
+| “Paging” in less/more                   | Pager enabled    | `export AWS_PAGER=""`.              |
 
 
+#### 6) Useful files and variables:
 
+| Element          | Where / How                                       | Why                                    |
+|------------------|---------------------------------------------------|----------------------------------------|
+| Config           | `~/.aws/config`                                   | Region, format, SSO, profiles.         |
+| Credentials      | `~/.aws/credentials`                              | Access/Secret keys by profile.         |
+| Disable pager    | `AWS_PAGER=""` or `cli_pager=` in `~/.aws/config` | Clean output to console.               |
+| Default profile. | `export AWS_PROFILE=dev`                          | Convenient switching between accounts. |
 
-
-
-
-
-
-
+---
 
 <h1 align="center">
 
     Answers to the control questions:
 
 </h1>
+
+>Performed by Bilous Maya:
 
 ### 1) The essence of TOTP authentication:
 
@@ -616,213 +908,3 @@ aws ssm start-session --target <instance-id>
 ---
 
 #### Conclusions: In Lab #3, we completed the full cycle of initial onboarding in AWS: registered a Free Tier account, went through basic security and billing settings, and mastered a minimum set of operations in the console and via the CLI. In particular, we enabled multi-factor authentication (TOTP) to protect management access, set up a “Zero-Spend” budget with notifications to form spending discipline from day one, and created an access structure: a developers group, individual IAM users, and policies with the principle of least privilege. Additionally, we worked on the AWS IAM Identity Center: created groups, assigned users, verified membership, and identified how SSO simplifies rights management in multi-user environments. We installed AWS CLI v2, configured the profile and region, confirmed our identity with the sts get-caller-identity command, checked for running instances via ec2 describe-instances, and also studied the reference sections on the command structure and help mechanisms. In the block of control questions, we systematized: the essence of TOTP and its applications, the JSON format and its role in AWS services, types of access interfaces (console, CLI, SDK/HTTP API), practical ways to install CLI under different OSes and basic patterns of working with it, and also separately analyzed Switching IAM Roles, Permissions Boundary, and auditing actions via CloudTrail as tools for safe operation.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
